@@ -1029,7 +1029,7 @@ def _log_missing_weights(
     column_order = ["weighted_variable", "weight", "scenario"]
 
     if not fully_missing.empty:
-        logger.info(
+        logger.warning(
             "Skipping region-aggregation for the following variables because "
             "weight is not reported:\n"
             + str(fully_missing[column_order].drop_duplicates())
@@ -1037,7 +1037,11 @@ def _log_missing_weights(
 
     partially_missing = missing[missing["weight"].isin(model_variables)]
     if not partially_missing.empty:
-        columns = column_order + [c for c in partially_missing.columns if c not in column_order and c != "model"]
+        columns = column_order + [
+            c
+            for c in partially_missing.columns
+            if c not in column_order and c != "model"
+        ]
         logger.error(
             "Missing weights for some datapoints, aggregates for the corresponding variables may be incorrect:\n"
             + str(partially_missing[columns])
