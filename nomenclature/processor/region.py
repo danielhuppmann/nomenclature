@@ -106,7 +106,7 @@ class RegionAggregationMapping(BaseModel):
     ----------
     model: str
         Name of the model for which RegionAggregationMapping is defined.
-    file: FilePath
+    file: FilePath, optional
         File path of the mapping file. Saved mostly for error reporting purposes.
     native_regions: list[NativeRegion], optional
         Optionally, list of model native regions to select and potentially rename.
@@ -117,7 +117,7 @@ class RegionAggregationMapping(BaseModel):
     """
 
     model: list[str]
-    file: FilePath
+    file: FilePath | None = None
     native_regions: list[NativeRegion] = Field(default_factory=list)
     common_regions: list[CommonRegion] = Field(default_factory=list)
     exclude_regions: list[str] = Field(default_factory=list)
