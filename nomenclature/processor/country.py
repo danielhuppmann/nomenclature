@@ -2,7 +2,7 @@ import logging
 import re
 from pathlib import Path
 
-from pyam.utils import escape_regexp
+from pyam.utils import escape_regexp, to_list
 from pydantic import validate_call
 
 from nomenclature.countries import countries
@@ -19,7 +19,7 @@ class CountryProcessor(RegionProcessor):
     """A RegionProcessor configured for country-level aggregation.
 
     This is a convenience class that generates region aggregation mappings
-    for hierarchies from the region codelist. Defaults to R5/R9/R10 regions.
+    for hierarchies from the region codelist.
     """
 
     @classmethod
@@ -116,4 +116,66 @@ class CountryProcessor(RegionProcessor):
             mappings={model: mapping for model in models},
             region_codelist=dsd.region,
             variable_codelist=dsd.variable,
+        )
+
+    @classmethod
+    def from_processor(
+        cls, processor: RegionProcessor, models: str | list[str]
+    ) -> "CountryProcessor":
+        """Create a CountryProcessor that aggregates countries to native regions
+
+        For each model, every native region (using the name after renaming) becomes
+        a common region in the new processor, which aggregates all countries
+        assigned to that region in the region codelist. The region and variable
+        codelists are taken from the given processor.
+
+        Parameters
+        ----------
+        processor : RegionProcessor
+            Processor with mappings for the given models.
+        models : str or list of str
+            Names of models with a mapping in `processor`.
+
+        Returns
+        -------
+        CountryProcessor
+            A processor with one mapping per model. Applied to country-level data,
+            it returns only the aggregated native regions.
+
+        Raises
+        ------
+        ValueError
+            If a model has no mapping in `processor`, or any of its native
+            regions has no countries assigned.
+        """
+        mappings: dict[str, RegionAggregationMapping] = {}
+        for model in to_list(models):
+            if model not in processor.mappings:
+                raise ValueError(f"No region aggregation mapping for model '{model}'")
+
+            common_regions: list[CommonRegion] = []
+            exclude_regions: dict[str, None] = {}
+            for region, region_countries in processor.get_native_region_country_mapping(
+                model
+            ).items():
+                if not region_countries:
+                    raise ValueError(
+                        f"No countries defined for native region '{region}' "
+                        f"of model '{model}'"
+                    )
+                common_regions.append(
+                    CommonRegion(name=region, constituent_regions=region_countries)
+                )
+                exclude_regions.update(dict.fromkeys(region_countries))
+
+            mappings[model] = RegionAggregationMapping(
+                model=model,
+                common_regions=common_regions,
+                exclude_regions=list(exclude_regions),
+            )
+
+        return cls(
+            mappings=mappings,
+            region_codelist=processor.region_codelist,
+            variable_codelist=processor.variable_codelist,
         )

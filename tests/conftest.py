@@ -9,7 +9,10 @@ import pytest
 from pyam import IamDataFrame
 from pyam.utils import IAMC_IDX
 
-from nomenclature import DataStructureDefinition
+from nomenclature import DataStructureDefinition, RegionAggregationMapping
+from nomenclature.code import RegionCode
+from nomenclature.codelist import RegionCodeList, VariableCodeList
+from nomenclature.processor import RegionProcessor
 
 here = Path(__file__).parent
 TEST_DATA_DIR = here / "data"
@@ -69,3 +72,38 @@ def clean_up_external_repos(repos):
                 shutil.rmtree(repository.local_path, onexc=remove_readonly)
             else:
                 shutil.rmtree(repository.local_path, onerror=remove_readonly)
+
+
+@pytest.fixture
+def region_codelist_with_countries():
+    """RegionCodeList where each native region target name has countries assigned."""
+    return RegionCodeList(
+        name="region",
+        mapping={
+            "alternative_name_a": RegionCode(
+                name="alternative_name_a", countries=["Germany", "France"]
+            ),
+            "alternative_name_b": RegionCode(
+                name="alternative_name_b", countries=["China"]
+            ),
+            "region_c": RegionCode(name="region_c", countries=["Japan"]),
+            "common_region_1": RegionCode(name="common_region_1"),
+            "common_region_2": RegionCode(name="common_region_2"),
+        },
+    )
+
+
+@pytest.fixture
+def region_processor_with_countries(region_codelist_with_countries):
+    """RegionProcessor with a mapping where each native region target name has countries assigned."""
+    mapping = RegionAggregationMapping.from_file(
+        TEST_DATA_DIR
+        / "region_processing"
+        / "region_aggregation"
+        / "working_mapping.yaml"
+    )
+    return RegionProcessor(
+        mappings={"model_a": mapping},
+        region_codelist=region_codelist_with_countries,
+        variable_codelist=VariableCodeList(name="variable"),
+    )

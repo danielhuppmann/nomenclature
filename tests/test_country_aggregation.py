@@ -6,12 +6,15 @@ from conftest import clean_up_external_repos
 from pyam import IamDataFrame, assert_iamframe_equal
 from pyam.utils import IAMC_IDX
 
-from nomenclature import DataStructureDefinition
-from nomenclature.processor import CountryProcessor
+from nomenclature import DataStructureDefinition, RegionAggregationMapping
+from nomenclature.code import RegionCode, VariableCode
+from nomenclature.codelist import RegionCodeList, VariableCodeList
+from nomenclature.processor import CountryProcessor, RegionProcessor
 
 here = Path(__file__).parent
 TEST_DATA_DIR = here / "data"
 COUNTRY_TEST_DIR = TEST_DATA_DIR / "country_processing"
+REGION_AGGREGATION_DIR = TEST_DATA_DIR / "region_processing" / "region_aggregation"
 
 
 def _make_country_df(countries: list[str], value: float = 1.0) -> IamDataFrame:
@@ -159,3 +162,96 @@ def test_country_from_definition_no_models():
             CountryProcessor.from_codelist(dsd=dsd, models=[])
     finally:
         clean_up_external_repos(dsd.config.repositories)
+
+
+def test_country_processor_from_processor(region_processor_with_countries):
+    obs = CountryProcessor.from_processor(region_processor_with_countries, "model_a")
+    mapping = obs.mappings["model_a"]
+
+    assert mapping.native_regions == []
+    assert {r.name: r.constituent_regions for r in mapping.common_regions} == {
+        "alternative_name_a": ["Germany", "France"],
+        "alternative_name_b": ["China"],
+        "region_c": ["Japan"],
+    }
+
+
+def test_country_processor_from_processor_apply(region_processor_with_countries):
+    df = IamDataFrame(
+        pd.DataFrame(
+            [
+                ["Germany", 1.0, 2.0],
+                ["France", 3.0, 4.0],
+                ["China", 5.0, 6.0],
+                ["Japan", 7.0, 8.0],
+            ],
+            columns=["region", 2005, 2010],
+        ),
+        model="model_a",
+        scenario="scenario_a",
+        variable="Primary Energy",
+        unit="EJ/yr",
+    )
+    processor = RegionProcessor(
+        mappings=region_processor_with_countries.mappings,
+        region_codelist=region_processor_with_countries.region_codelist,
+        variable_codelist=VariableCodeList(
+            name="variable",
+            mapping={
+                "Primary Energy": VariableCode(name="Primary Energy", unit="EJ/yr")
+            },
+        ),
+    )
+    obs = CountryProcessor.from_processor(processor, "model_a").apply(df)
+    exp = IamDataFrame(
+        pd.DataFrame(
+            [
+                ["alternative_name_a", 4.0, 6.0],
+                ["alternative_name_b", 5.0, 6.0],
+                ["region_c", 7.0, 8.0],
+            ],
+            columns=["region", 2005, 2010],
+        ),
+        model="model_a",
+        scenario="scenario_a",
+        variable="Primary Energy",
+        unit="EJ/yr",
+    )
+    assert_iamframe_equal(obs, exp)
+
+
+def test_country_processor_from_processor_unknown_model(
+    region_processor_with_countries,
+):
+    with pytest.raises(ValueError, match="No region aggregation mapping.*'unknown'"):
+        CountryProcessor.from_processor(
+            region_processor_with_countries, ["model_a", "unknown"]
+        )
+
+
+def test_country_processor_from_processor_region_without_countries_raises():
+    mapping = RegionAggregationMapping.from_file(
+        REGION_AGGREGATION_DIR / "working_mapping.yaml"
+    )
+    codelist = RegionCodeList(
+        name="region",
+        mapping={
+            "alternative_name_a": RegionCode(
+                name="alternative_name_a", countries=["Germany"]
+            ),
+            "alternative_name_b": RegionCode(name="alternative_name_b"),
+            "region_c": RegionCode(name="region_c"),
+            "common_region_1": RegionCode(name="common_region_1"),
+            "common_region_2": RegionCode(name="common_region_2"),
+        },
+    )
+    region_processor = RegionProcessor(
+        mappings={"model_a": mapping},
+        region_codelist=codelist,
+        variable_codelist=VariableCodeList(name="variable"),
+    )
+
+    with pytest.raises(
+        ValueError, match="No countries defined for native region 'alternative_name_b'"
+    ):
+        CountryProcessor.from_processor(region_processor, "model_a")

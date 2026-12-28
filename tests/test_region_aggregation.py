@@ -394,38 +394,6 @@ def test_model_mapping_from_excel_to_yaml(tmp_path):
     assert obs == exp
 
 
-@pytest.fixture
-def region_codelist_with_countries():
-    """RegionCodeList where each native region target name has countries assigned."""
-    return RegionCodeList(
-        name="region",
-        mapping={
-            "alternative_name_a": RegionCode(
-                name="alternative_name_a", countries=["Germany", "France"]
-            ),
-            "alternative_name_b": RegionCode(
-                name="alternative_name_b", countries=["China"]
-            ),
-            "region_c": RegionCode(name="region_c", countries=["Japan"]),
-            "common_region_1": RegionCode(name="common_region_1"),
-            "common_region_2": RegionCode(name="common_region_2"),
-        },
-    )
-
-
-@pytest.fixture
-def region_processor_with_countries(region_codelist_with_countries):
-    """RegionProcessor with a mapping where each native region target name has countries assigned."""
-    mapping = RegionAggregationMapping.from_file(
-        TEST_FOLDER_REGION_AGGREGATION / "working_mapping.yaml"
-    )
-    return RegionProcessor(
-        mappings={"model_a": mapping},
-        region_codelist=region_codelist_with_countries,
-        variable_codelist=VariableCodeList(name="variable"),
-    )
-
-
 def test_get_common_region_country_mapping(
     region_processor_with_countries,
 ):

@@ -54,3 +54,11 @@ The :meth:`CountryProcessor.from_codelist` method is the core factory
 method that generates region aggregation mappings on-the-fly.
 
 .. automethod:: CountryProcessor.from_codelist
+
+Creating a country processor from a region processor
+-----------------------------------------------------
+
+The :meth:`CountryProcessor.from_processor` method creates a processor that
+aggregates countries to the native regions of a :class:`RegionProcessor`.
+
+.. automethod:: CountryProcessor.from_processor
