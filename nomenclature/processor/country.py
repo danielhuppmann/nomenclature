@@ -49,8 +49,8 @@ class CountryProcessor(RegionProcessor):
             Regions with these exact hierarchy values will be used for aggregation.
         skip_patterns : list[str], optional
             Optional regex patterns to skip certain regions from aggregation.
-        append : bool, default True
-            If True, the countries are kept in the result alongside the aggregated
+        append : bool, optional
+            If True (default), the countries are kept in the result alongside the aggregated
             regions. If False, the countries are dropped and only the aggregated
             regions are returned.
 
@@ -131,8 +131,8 @@ class CountryProcessor(RegionProcessor):
             Processor with mappings for the given models.
         models : str or list of str
             Names of models with a mapping in `processor`.
-        append : bool, default True
-            If True, the countries are kept in the result alongside the aggregated
+        append : bool, optional
+            If True (default), the countries are kept in the result alongside the aggregated
             native regions. If False, the countries are dropped and only the
             aggregated native regions are returned.
 
