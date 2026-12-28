@@ -80,8 +80,7 @@ class CountryProcessor(RegionProcessor):
                         f"List of constituent countries for region '{region_code.name}' "
                         "not found in codelist."
                     )
-                if region_code.countries:
-                    regional_aggregates[region_code.name] = region_code.countries
+                regional_aggregates[region_code.name] = region_code.countries
 
         if not regional_aggregates:
             logger.warning(
@@ -107,7 +106,6 @@ class CountryProcessor(RegionProcessor):
         # Create a mapping for all models
         mapping = RegionAggregationMapping(
             model=models,
-            file=Path(__file__),
             native_regions=native_regions,
             common_regions=common_regions,
         )
