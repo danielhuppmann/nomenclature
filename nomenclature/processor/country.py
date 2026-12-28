@@ -30,6 +30,7 @@ class CountryProcessor(RegionProcessor):
         models: list[str],
         hierarchies: set[str] | None = None,
         skip_patterns: list[str] | None = None,
+        append: bool = True,
     ):
         """Create a processor for country-to-regional aggregation.
 
@@ -48,6 +49,10 @@ class CountryProcessor(RegionProcessor):
             Regions with these exact hierarchy values will be used for aggregation.
         skip_patterns : list[str], optional
             Optional regex patterns to skip certain regions from aggregation.
+        append : bool, default True
+            If True, the countries are kept in the result alongside the aggregated
+            regions. If False, the countries are dropped and only the aggregated
+            regions are returned.
 
         Returns
         -------
@@ -92,10 +97,13 @@ class CountryProcessor(RegionProcessor):
         country_names = set(countries.names)
         all_countries_in_codelist = dsd.region.filter(name=country_names).values()
 
-        # Create native regions for all countries (to keep them in output)
-        native_regions = [
-            NativeRegion(name=country.name) for country in all_countries_in_codelist
-        ]
+        country_names_in_codelist = [c.name for c in all_countries_in_codelist]
+        native_regions = (
+            [NativeRegion(name=name) for name in country_names_in_codelist]
+            if append
+            else []
+        )
+        exclude_regions = [] if append else country_names_in_codelist
 
         # Create common regions for aggregation
         common_regions = [
@@ -108,6 +116,7 @@ class CountryProcessor(RegionProcessor):
             model=models,
             native_regions=native_regions,
             common_regions=common_regions,
+            exclude_regions=exclude_regions,
         )
 
         return cls(
@@ -118,9 +127,12 @@ class CountryProcessor(RegionProcessor):
 
     @classmethod
     def from_processor(
-        cls, processor: RegionProcessor, models: str | list[str]
+        cls,
+        processor: RegionProcessor,
+        models: str | list[str],
+        append: bool = True,
     ) -> "CountryProcessor":
-        """Create a CountryProcessor that aggregates countries to native regions
+        """Create a CountryProcessor that aggregates countries to native model regions
 
         For each model, every native region (using the name after renaming) becomes
         a common region in the new processor, which aggregates all countries
@@ -133,12 +145,17 @@ class CountryProcessor(RegionProcessor):
             Processor with mappings for the given models.
         models : str or list of str
             Names of models with a mapping in `processor`.
+        append : bool, default True
+            If True, the countries are kept in the result alongside the aggregated
+            native regions. If False, the countries are dropped and only the
+            aggregated native regions are returned.
 
         Returns
         -------
         CountryProcessor
             A processor with one mapping per model. Applied to country-level data,
-            it returns only the aggregated native regions.
+            it returns the aggregated native regions and, if `append` is True,
+            the countries.
 
         Raises
         ------
@@ -152,7 +169,7 @@ class CountryProcessor(RegionProcessor):
                 raise ValueError(f"No region aggregation mapping for model '{model}'")
 
             common_regions: list[CommonRegion] = []
-            exclude_regions: dict[str, None] = {}
+            constituents: dict[str, None] = {}  # ordered set
             for region, region_countries in processor.get_native_region_country_mapping(
                 model
             ).items():
@@ -164,12 +181,18 @@ class CountryProcessor(RegionProcessor):
                 common_regions.append(
                     CommonRegion(name=region, constituent_regions=region_countries)
                 )
-                exclude_regions.update(dict.fromkeys(region_countries))
+                constituents.update(dict.fromkeys(region_countries))
 
+            country_names = list(constituents)
             mappings[model] = RegionAggregationMapping(
                 model=model,
+                native_regions=(
+                    [NativeRegion(name=name) for name in country_names]
+                    if append
+                    else []
+                ),
                 common_regions=common_regions,
-                exclude_regions=list(exclude_regions),
+                exclude_regions=[] if append else country_names,
             )
 
         return cls(

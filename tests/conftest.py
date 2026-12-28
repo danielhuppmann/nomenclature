@@ -89,6 +89,7 @@ def region_codelist_with_countries():
             "region_c": RegionCode(name="region_c", countries=["Japan"]),
             "common_region_1": RegionCode(name="common_region_1"),
             "common_region_2": RegionCode(name="common_region_2"),
+            **{c: RegionCode(name=c) for c in ["Germany", "France", "China", "Japan"]},
         },
     )
 
