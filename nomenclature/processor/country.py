@@ -97,26 +97,12 @@ class CountryProcessor(RegionProcessor):
         country_names = set(countries.names)
         all_countries_in_codelist = dsd.region.filter(name=country_names).values()
 
-        country_names_in_codelist = [c.name for c in all_countries_in_codelist]
-        native_regions = (
-            [NativeRegion(name=name) for name in country_names_in_codelist]
-            if append
-            else []
-        )
-        exclude_regions = [] if append else country_names_in_codelist
-
-        # Create common regions for aggregation
-        common_regions = [
-            CommonRegion(name=region_name, constituent_regions=constituent_countries)
-            for region_name, constituent_countries in regional_aggregates.items()
-        ]
-
         # Create a mapping for all models
-        mapping = RegionAggregationMapping(
+        mapping = cls._create_mapping(
             model=models,
-            native_regions=native_regions,
-            common_regions=common_regions,
-            exclude_regions=exclude_regions,
+            aggregates=regional_aggregates,
+            country_names=[c.name for c in all_countries_in_codelist],
+            append=append,
         )
 
         return cls(
@@ -168,35 +154,60 @@ class CountryProcessor(RegionProcessor):
             if model not in processor.mappings:
                 raise ValueError(f"No region aggregation mapping for model '{model}'")
 
-            common_regions: list[CommonRegion] = []
-            constituents: dict[str, None] = {}  # ordered set
-            for region, region_countries in processor.get_native_region_country_mapping(
-                model
-            ).items():
+            aggregates = processor.get_native_region_country_mapping(model)
+            for region, region_countries in aggregates.items():
                 if not region_countries:
                     raise ValueError(
                         f"No countries defined for native region '{region}' "
                         f"of model '{model}'"
                     )
-                common_regions.append(
-                    CommonRegion(name=region, constituent_regions=region_countries)
-                )
-                constituents.update(dict.fromkeys(region_countries))
 
-            country_names = list(constituents)
-            mappings[model] = RegionAggregationMapping(
+            # Countries of different native regions are listed only once
+            country_names = list(
+                dict.fromkeys(c for cs in aggregates.values() for c in cs)
+            )
+            mappings[model] = cls._create_mapping(
                 model=model,
-                native_regions=(
-                    [NativeRegion(name=name) for name in country_names]
-                    if append
-                    else []
-                ),
-                common_regions=common_regions,
-                exclude_regions=[] if append else country_names,
+                aggregates=aggregates,
+                country_names=country_names,
+                append=append,
             )
 
         return cls(
             mappings=mappings,
             region_codelist=processor.region_codelist,
             variable_codelist=processor.variable_codelist,
+        )
+
+    @staticmethod
+    def _create_mapping(
+        model: str | list[str],
+        aggregates: dict[str, list[str]],
+        country_names: list[str],
+        append: bool,
+    ) -> RegionAggregationMapping:
+        """Create a mapping that aggregates countries to the given regions
+
+        Parameters
+        ----------
+        model : str or list of str
+            Model(s) to which the mapping applies.
+        aggregates : dict[str, list[str]]
+            Common regions to create, mapping each name to its constituent countries.
+        country_names : list[str]
+            All countries in the input data, to be kept (as native regions) if
+            `append` is True or dropped (as excluded regions) otherwise.
+        append : bool
+            Whether to keep the countries in the result.
+        """
+        return RegionAggregationMapping(
+            model=model,
+            native_regions=[NativeRegion(name=c) for c in country_names]
+            if append
+            else [],
+            common_regions=[
+                CommonRegion(name=name, constituent_regions=constituents)
+                for name, constituents in aggregates.items()
+            ],
+            exclude_regions=[] if append else country_names,
         )
